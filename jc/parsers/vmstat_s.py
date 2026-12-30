@@ -5,6 +5,9 @@ r"""jc - JSON Convert `vmstat` command output streaming parser
 
 Options supported: `-a`, `-w`, `-d`, `-t`
 
+> Note: The `-D`, `-f`, `-m`, `-p` and `-s` options print other reports, which
+> raise a `ParseError`.
+
 The `epoch` calculated timestamp field is naive. (i.e. based on the local
 time of the system the parser is run on)
 

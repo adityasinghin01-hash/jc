@@ -80,6 +80,36 @@ class MyTests(unittest.TestCase):
     with open(os.path.join(THIS_DIR, os.pardir, 'tests/fixtures/generic/vmstat-busybox-short-counters-streaming.json'), 'r', encoding='utf-8') as f:
         generic_vmstat_busybox_short_counters_streaming_json = json.loads(f.read())
 
+    # real output of the reports without a procs or disk header: procps-ng 4.0.4
+    # on Ubuntu 24.04. Only the first lines of -s, -D and -m
+    other_reports = {
+        'vmstat -s': (
+            '     16473216 K total memory\n'
+            '       448004 K used memory\n'
+            '        67404 K active memory\n'
+            '       283492 K inactive memory\n'
+        ),
+        'vmstat -D': (
+            '           17 disks\n'
+            '            0 partitions\n'
+            '        24839 total reads\n'
+            '        10532 merged reads\n'
+        ),
+        'vmstat -f': (
+            '         6634 forks\n'
+        ),
+        'vmstat -m': (
+            'Cache                       Num  Total   Size  Pages\n'
+            'AF_VSOCK                     50     50   1280     25\n'
+            'Acpi-State                  204    204     80     51\n'
+            'MPTCP                        16     16   1984     16\n'
+        ),
+        'vmstat -p': (
+            'vda             reads      read sectors      writes  requested writes\n'
+            '                19890           1117794        3802           1669416\n'
+        )
+    }
+
     def test_vmstat_s_nodata(self):
         """
         Test 'vmstat' with no data
@@ -231,6 +261,14 @@ class MyTests(unittest.TestCase):
         self.assertEqual(result[0]['timestamp'], '2026-11-19 17:45:24')
         self.assertEqual(result[0]['timezone'], 'UTC')
         self.assertEqual(result[0]['epoch_utc'], 1795110324)
+
+    def test_vmstat_s_other_reports(self):
+        """
+        Test the reports of 'vmstat' that are not supported (e.g. 'vmstat -s'), which raise a ParseError
+        """
+        for name, data in self.other_reports.items():
+            with self.subTest(name):
+                self.assertRaises(ParseError, list, jc.parsers.vmstat_s.parse(data.splitlines(), quiet=True))
 
 
 if __name__ == '__main__':

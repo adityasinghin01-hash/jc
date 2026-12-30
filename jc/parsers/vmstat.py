@@ -2,6 +2,9 @@ r"""jc - JSON Convert `vmstat` command output parser
 
 Options supported: `-a`, `-w`, `-d`, `-t`
 
+> Note: The `-D`, `-f`, `-m`, `-p` and `-s` options print other reports, which
+> raise a `ParseError`.
+
 The `epoch` calculated timestamp field is naive. (i.e. based on the local
 time of the system the parser is run on)
 
@@ -135,7 +138,7 @@ COUNTER_RE = re.compile(r'(-?[0-9]+|[0-9]+(\.[0-9]+)?[kmgtpe])$')
 
 class info():
     """Provides parser metadata (version, author, etc.)"""
-    version = '1.7'
+    version = '1.8'
     description = '`vmstat` command parser'
     author = 'Kelly Brazil'
     author_email = 'kellyjonbrazil@gmail.com'
@@ -315,5 +318,8 @@ def parse(data, raw=False, quiet=False):
                 }
 
                 raw_output.append(output_line)
+
+        if not procs and not disk:
+            raise ParseError('No report header found. Only the default `vmstat` output and `vmstat -a` and `-d` are supported, not `vmstat -D`, `-f`, `-m`, `-p` or `-s`.')
 
     return raw_output if raw else _process(raw_output)
