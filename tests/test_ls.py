@@ -411,6 +411,55 @@ class MyTests(unittest.TestCase):
         )
     }
 
+    # real output with another column before the size: GNU coreutils 9.4 on
+    # Ubuntu 24.04, where -Z prints '?' as there is no security context
+    extra_column_listings = {
+        '-lZ': (
+            'total 8\n'
+            '-rw-r--r-- 1 root root ?    3 Dec 30 09:44 a.txt\n'
+            'lrwxrwxrwx 1 root root ?    5 Dec 30 09:44 link -> a.txt\n'
+            'drwxr-xr-x 2 root root ? 4096 Dec 30 09:44 sub\n'
+        ),
+        '-lZ long-iso': (
+            'total 8\n'
+            '-rw-r--r-- 1 root root ?    3 2026-12-30 09:44 a.txt\n'
+            'lrwxrwxrwx 1 root root ?    5 2026-12-30 09:44 link -> a.txt\n'
+            'drwxr-xr-x 2 root root ? 4096 2026-12-30 09:44 sub\n'
+        ),
+        '-lZ full-iso': (
+            'total 8\n'
+            '-rw-r--r-- 1 root root ?    3 2026-12-30 09:44:05.575513566 +0000 a.txt\n'
+            'lrwxrwxrwx 1 root root ?    5 2026-12-30 09:44:05.575513566 +0000 link -> a.txt\n'
+            'drwxr-xr-x 2 root root ? 4096 2026-12-30 09:44:05.573885702 +0000 sub\n'
+        ),
+        '-lhZ': (
+            'total 8.0K\n'
+            '-rw-r--r-- 1 root root ?    3 Dec 30 09:44 a.txt\n'
+            'lrwxrwxrwx 1 root root ?    5 Dec 30 09:44 link -> a.txt\n'
+            'drwxr-xr-x 2 root root ? 4.0K Dec 30 09:44 sub\n'
+        ),
+        '-lZ devices': (
+            'crw-rw-rw- 1 root root ? 1, 3 Dec 27 03:49 /dev/null\n'
+            'crw-rw-rw- 1 root root ? 1, 5 Dec 27 03:49 /dev/zero\n'
+        ),
+        '--author': (
+            'total 8\n'
+            '-rw-r--r-- 1 root root root    3 Dec 30 09:44 a.txt\n'
+            'lrwxrwxrwx 1 root root root    5 Dec 30 09:44 link -> a.txt\n'
+            'drwxr-xr-x 2 root root root 4096 Dec 30 09:44 sub\n'
+        ),
+        '-lR --author': (
+            '.:\n'
+            'total 8\n'
+            '-rw-r--r-- 1 root root root    3 Dec 30 09:44 a.txt\n'
+            'lrwxrwxrwx 1 root root root    5 Dec 30 09:44 link -> a.txt\n'
+            'drwxr-xr-x 2 root root root 4096 Dec 30 09:44 sub\n'
+            '\n'
+            './sub:\n'
+            'total 0\n'
+        )
+    }
+
     def test_ls_line_separators(self):
         """
         Test 'ls' with line-break characters other than LF in a file name
@@ -1266,6 +1315,16 @@ class MyTests(unittest.TestCase):
             with self.subTest(line):
                 output = jc.parsers.ls.parse(line + '\n', quiet=True)
                 self.assertEqual(tuple(output[0].get(key) for key in ('owner', 'group', 'size', 'date')), expected)
+
+    def test_ls_l_extra_column(self):
+        """
+        Test long listings with another column before the size ('ls -lZ' and
+        'ls -l --author'), which raise a ParseError instead of shifting fields
+        """
+        for name, data in self.extra_column_listings.items():
+            with self.subTest(name):
+                with self.assertRaisesRegex(ParseError, 'Another column before the size'):
+                    jc.parsers.ls.parse(data, quiet=True)
 
 
 if __name__ == '__main__':

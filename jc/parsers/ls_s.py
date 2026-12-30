@@ -8,7 +8,9 @@ in the filename, then make sure to use the `-b` option on `ls`.
 
 > Note: Long listings need the owner and group columns. Listings without
 > one or both of them (e.g. `ls -g`, `ls -o`, or `ls -lG` with GNU `ls`)
-> raise a `ParseError`.
+> raise a `ParseError`, and so do listings with another column before the
+> size (`ls -lZ` and `ls -l --author`) or with a space in the owner or group
+> name.
 
 Options supported:
 - `--time-style=full-iso`
@@ -139,8 +141,8 @@ from jc.streaming import (
 )
 from jc.exceptions import ParseError
 from jc.parsers.ls import (
-    _MISSING_COLUMN_MSG, _add_attribute_line, _is_attribute_line, _is_missing_column, _normalize_entry,
-    _process_date, _process_sizes
+    _EXTRA_COLUMN_MSG, _MISSING_COLUMN_MSG, _add_attribute_line, _is_attribute_line, _is_extra_column,
+    _is_missing_column, _normalize_entry, _process_date, _process_sizes
 )
 
 _PERM_RE = re.compile(r'[-dclpsbDCMnP?](([-r][-w][-xsS]){2}([-r][-w][-xtT])|\?{9})[+]?')
@@ -375,6 +377,7 @@ def parse(data, raw=False, quiet=False, ignore_exceptions=False):
     parent = ''
     date_width = None
     missing_column = None
+    extra_column = None
     new_section = True
 
     # last entry line, to recognize the attribute lines below it
@@ -451,12 +454,17 @@ def parse(data, raw=False, quiet=False, ignore_exceptions=False):
             parsed_line, filename = _split_entry(entry, fixed_width)
 
             # all entry lines of a listing have the same columns, so the
-            # first one with a date shows if the owner or group is missing
+            # first one with a date shows if the owner or group is missing, or
+            # if there is another column
             if missing_column is None and not single_token_date:
                 missing_column = _is_missing_column(parsed_line, 4 + size_width)
+                extra_column = _is_extra_column(parsed_line)
 
             if missing_column:
                 raise ParseError(_MISSING_COLUMN_MSG)
+
+            if extra_column:
+                raise ParseError(_EXTRA_COLUMN_MSG)
 
             output_line = {}
 

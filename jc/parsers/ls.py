@@ -40,7 +40,9 @@ reliably. Use `--time-style=long-iso` or `--time-style=full-iso` instead.
 
 > Note: Long listings need the owner and group columns. Listings without
 > one or both of them (e.g. `ls -g`, `ls -o`, or `ls -lG` with GNU `ls`)
-> raise a `ParseError`.
+> raise a `ParseError`, and so do listings with another column before the
+> size (`ls -lZ` and `ls -l --author`) or with a space in the owner or group
+> name.
 
 The `epoch` calculated timestamp field is naive. (i.e. based on the local
 time of the system the parser is run on)
@@ -192,6 +194,8 @@ import jc.utils
 from jc.exceptions import ParseError
 
 _MISSING_COLUMN_MSG = 'Long listings need the owner and group columns: use ls -l without -g, -o, or -G'
+_EXTRA_COLUMN_MSG = ('Another column before the size (use ls -l without -Z or --author), or a space in the '
+                     'owner or group name')
 
 _PERM_RE = re.compile(r'[-dclpsbDCMnP?](([-r][-w][-xsS]){2}([-r][-w][-xtT])|\?{9})[+]?')
 # entries `ls` cannot stat print '?' for the permissions and every field
@@ -383,6 +387,16 @@ def _is_missing_column(fields, date_start):
 
     # one column missing: 'Dec 28 19:27' or '28 Dec 19:27' starts at the size
     return bool(_DAY_RE.match(first) or (_DAY_RE.match(size) and _NO_DIGIT_RE.match(first)))
+
+
+def _is_extra_column(fields):
+    """
+    Return True if an `ls -l` entry has another column before the size (e.g.
+    the security context of `ls -lZ` or the author), or an owner or group
+    name with a space, so the size field of `fields` (as returned by
+    _split_entry) does not start with a digit.
+    """
+    return len(fields) > 4 and not fields[4][0].isdigit()
 
 
 def _is_total(line):
@@ -687,6 +701,7 @@ def parse(data, raw=False, quiet=False):
             # 4 for -T on macOS and BSD (see _detect_date_width)
             date_width = None
             missing_column = None
+            extra_column = None
 
             # extra lines of a filename with newlines are collected here and
             # joined onto the last entry once, when the entry is complete
@@ -777,12 +792,17 @@ def parse(data, raw=False, quiet=False):
                 parsed_line, filename = _split_entry(entry, fixed_width)
 
                 # all entry lines of a listing have the same columns, so the
-                # first one with a date shows if the owner or group is missing
+                # first one with a date shows if the owner or group is missing,
+                # or if there is another column
                 if missing_column is None and not single_token_date:
                     missing_column = _is_missing_column(parsed_line, 4 + size_width)
+                    extra_column = _is_extra_column(parsed_line)
 
                 if missing_column:
                     raise ParseError(_MISSING_COLUMN_MSG)
+
+                if extra_column:
+                    raise ParseError(_EXTRA_COLUMN_MSG)
 
                 # a line that has too few fields, or no filename on the last
                 # line, is either a truncated last line or the continuation of
